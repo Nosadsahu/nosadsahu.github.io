@@ -21,12 +21,17 @@ export function fitRidge(X:Matrix,y:number[]){
 }
 export type Fit=ReturnType<typeof fitRidge>;
 export const predict=(m:Fit,x:number[])=>m.intercept+sum(x.map((v,j)=>m.sd[j]>1e-12?(v-m.means[j])/m.sd[j]*m.beta[j]:0));
-export function train(r:Results,outcomes:DataTable|null,split:'prefix'|'row',label:string){
+export function trainingData(r:Results,outcomes:DataTable|null,split:'prefix'|'row'){
  if(outcomes&&(outcomes.columns.length!==1||outcomes.columns[0]!=='response'||outcomes.ids.some(s=>!r.d.a.ids.includes(s))))throw Error('Outcome CSV: station,response; one numeric response column, known unique station IDs.');
  const indices=r.d.a.ids.map((id,i)=>!outcomes||outcomes.ids.includes(id)?i:-1).filter(i=>i>=0),ids=indices.map(i=>r.d.a.ids[i]),X=indices.map(i=>r.d.R[i]),y=indices.map(i=>outcomes?outcomes.values[outcomes.ids.indexOf(r.d.a.ids[i])][0]:r.metrics[i].raoQ);
  if(indices.length<12)throw Error('At least 12 matched observations required for this prototype training workflow.');
  if(Math.max(...y)-Math.min(...y)<1e-10)throw Error('The response is constant; predictive performance cannot be estimated.');
+ if(split==='prefix'&&ids.some(id=>/^[0-9]/.test(id)))throw Error('Station-prefix validation requires group labels before the first digit in each ID. Choose row folds only for independent stations.');
  const block=ids.map((s,i)=>split==='prefix'?(s.replace(/[0-9].*/,'')||s):String(i%5)),unique=[...new Set(block)];if(unique.length<3)throw Error('At least three station-prefix groups are required; choose row folds only if rows are independent.');
+ return {ids,X,y,block,unique};
+}
+export function train(r:Results,outcomes:DataTable|null,split:'prefix'|'row',label:string){
+ const {ids,X,y,block,unique}=trainingData(r,outcomes,split);
  const cv=Array(y.length).fill(0),baseline=Array(y.length).fill(0);
  unique.forEach(g=>{const ti=X.map((_,i)=>block[i]!==g?i:-1).filter(i=>i>=0);if(ti.length<6)throw Error('Too few training rows in a validation fold.');const fit=fitRidge(ti.map(i=>X[i]),ti.map(i=>y[i]));X.forEach((row,i)=>{if(block[i]===g){cv[i]=predict(fit,row);baseline[i]=fit.intercept}})});
  const mse=sum(y.map((v,i)=>(v-cv[i])**2))/y.length,baseMSE=sum(y.map((v,i)=>(v-baseline[i])**2))/y.length,mean=sum(y)/y.length,sst=sum(y.map(v=>(v-mean)**2));

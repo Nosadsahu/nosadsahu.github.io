@@ -18,7 +18,7 @@ function Explorer() {
 }
 
 function jumpWhenReady(target: string) {
-  if (target !== 'vertex-evidence' && target !== 'research') return;
+  if (!['vertex-evidence', 'research', 'ai-ml'].includes(target)) return;
   const scroll = () => {
     const section = document.getElementById(target);
     if (section) section.scrollIntoView({block: 'start'});
